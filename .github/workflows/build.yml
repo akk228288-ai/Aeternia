@@ -1,0 +1,168 @@
+name: Build Aeternia APK
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.7
+      - name: Generate project
+        run: |
+          mkdir -p app/src/main/java/com/aeternia/game app/src/main/assets
+          cat > settings.gradle.kts <<'EOF'
+          pluginManagement{repositories{google();mavenCentral();gradlePluginPortal()}}
+          dependencyResolutionManagement{repositories{google();mavenCentral()}}
+          rootProject.name="Aeternia"
+          include(":app")
+          EOF
+          cat > build.gradle.kts <<'EOF'
+          plugins{
+          id("com.android.application") version "8.5.2" apply false
+          id("org.jetbrains.kotlin.android") version "1.9.24" apply false
+          }
+          EOF
+          cat > app/build.gradle.kts <<'EOF'
+          plugins{id("com.android.application");id("org.jetbrains.kotlin.android")}
+          android{
+          namespace="com.aeternia.game"
+          compileSdk=34
+          defaultConfig{applicationId="com.aeternia.game";minSdk=24;targetSdk=34;versionCode=1;versionName="1.0"}
+          compileOptions{sourceCompatibility=JavaVersion.VERSION_17;targetCompatibility=JavaVersion.VERSION_17}
+          kotlinOptions{jvmTarget="17"}
+          }
+          EOF
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+          <application android:label="Этерния" android:theme="@android:style/Theme.NoTitleBar.Fullscreen">
+          <activity android:name=".MainActivity" android:exported="true" android:screenOrientation="sensorLandscape" android:configChanges="orientation|screenSize|keyboardHidden">
+          <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+          </activity></application></manifest>
+          EOF
+          cat > app/src/main/java/com/aeternia/game/MainActivity.kt <<'EOF'
+          package com.aeternia.game
+          import android.app.Activity
+          import android.os.Bundle
+          import android.view.View
+          import android.webkit.WebView
+          class MainActivity : Activity() {
+            override fun onCreate(b: Bundle?) {
+              super.onCreate(b)
+              val w = WebView(this)
+              w.settings.javaScriptEnabled = true
+              w.settings.domStorageEnabled = true
+              w.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+              setContentView(w)
+              w.loadUrl("file:///android_asset/index.html")
+            }
+          }
+          EOF
+          cat > app/src/main/assets/index.html <<'EOF'
+          <!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+          <style>
+          html,body{margin:0;background:#111;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;font-family:sans-serif}
+          canvas{display:block}
+          .b{position:absolute;border-radius:50%;background:#2a2a5acc;color:#fff;border:2px solid #8af;display:flex;align-items:center;justify-content:center;font-weight:bold;font-size:20px}
+          #sh{position:absolute;display:none;top:10%;left:25%;width:50%;background:#000e;color:#fff;border:2px solid #8af;border-radius:12px;padding:12px;text-align:center}
+          #sh button{margin:4px;padding:8px;font-size:16px;width:90%}
+          </style></head><body>
+          <canvas id="c"></canvas><div id="sh"></div>
+          <script>
+          const C=document.getElementById('c'),X=C.getContext('2d'),sh=document.getElementById('sh');let W,H;
+          const rs=()=>{W=C.width=innerWidth;H=C.height=innerHeight};rs();onresize=rs;
+          const R=Math.random,M=Math,WW=3000,WH=2000;
+          const FC=['#888','#4af','#f54','#b5f'],FN=['Нейтральная','Стражи Севера','Орда','Тени'],ZN=['Север','Лес','Пустошь','Горы','Руины','Болота'];
+          let S;try{S=JSON.parse(localStorage.ae)}catch(e){}
+          S=S||{own:[1,0,2,0,3,2],gold:50,xp:0,lv:1,it:{},bb:0};
+          const p={x:1500,y:1200,hp:120,mp:100,fx:1,fy:0,inv:0,at:0};
+          let en=[],pr=[],fx=[],ru=[],cd=[0,0,0,0],kl=[0,0,0,0,0,0],jx=0,jy=0,jo=null,att=0,msg='',mt=0,spT=0,ruT=5,wt=7,bt=0;
+          const MC=[2,6,5,15],CO=[20,35,25,90];
+          const st=()=>({dmg:10+S.lv*4+(S.it.staff?15:0)+(S.it.arch?60:0),sp:190+(S.it.boots?50:0),mr:2+S.lv*.2+(S.it.ring?3:0)+(S.it.arch?5:0),mh:100+S.lv*20+S.bb,mm:100+S.lv*10});
+          const zn=(x,y)=>M.min(2,M.max(0,x/1000|0))+3*M.min(1,M.max(0,y/1000|0));
+          const toast=t=>{msg=t;mt=3.5};
+          const cl=(v,m)=>M.max(0,M.min(m,v));
+          function spn(x,y,b){const z=zn(x,y),h=b?800:30+S.lv*8;en.push({x,y,z,hp:h,mh:h,b,r:b?40:14,sl:0})}
+          spn(1500,1000,1);
+          function near(r){let t=null,bd=r;for(const e of en){const d=M.hypot(e.x-p.x,e.y-p.y);if(d<bd){bd=d;t=e}}return t}
+          function hit(e,d){e.hp-=d;if(e.hp<=0&&!e.d)kill(e)}
+          function kill(e){e.d=1;const lv=S.lv;
+            if(e.b){S.gold+=200;S.xp+=80;S.bb+=50;bt=60;toast('Рошан повержен! +50 макс. HP (Аегис)')}
+            else{S.gold+=6+lv;S.xp+=12;kl[e.z]++;if(S.own[e.z]!=1&&kl[e.z]>=6){S.own[e.z]=1;kl[e.z]=0;toast('Зона захвачена: '+ZN[e.z])}if(R()<.08)ru.push({x:e.x,y:e.y,k:R()*3|0})}
+            while(S.xp>=S.lv*60){S.xp-=S.lv*60;S.lv++;toast('Уровень '+S.lv+'!')}}
+          function cast(i){const s=st();if(cd[i]>0||p.mp<CO[i])return;const t=near(600);let dx=p.fx,dy=p.fy;
+            if(t&&i!=2){const d=M.hypot(t.x-p.x,t.y-p.y)||1;dx=(t.x-p.x)/d;dy=(t.y-p.y)/d}
+            p.mp-=CO[i];cd[i]=MC[i];
+            if(i==0)pr.push({x:p.x,y:p.y,vx:dx*600,vy:dy*600,l:1,d:25+s.dmg*1.5,c:'#f80'});
+            if(i==1){fx.push({t:.4,x:p.x,y:p.y,r:170,k:'ring'});for(const e of en)if(M.hypot(e.x-p.x,e.y-p.y)<170+e.r){hit(e,20+s.dmg);e.sl=2}}
+            if(i==2){p.x=cl(p.x+p.fx*230,WW);p.y=cl(p.y+p.fy*230,WH);p.inv=.5}
+            if(i==3)fx.push({t:.8,x:t?t.x:p.x+dx*250,y:t?t.y:p.y+dy*250,r:200,k:'met',d:120+s.dmg*3})}
+          function war(){const i=R()*6|0,o=S.own[i];if(!o)return;
+            const j=[i-3,i+3,i%3?i-1:-1,i%3<2?i+1:-1].filter(k=>k>=0&&k<6),n=j[R()*j.length|0];
+            if(S.own[n]!=o){if(S.own[n]==1){if(R()<.35){S.own[n]=o;toast(FN[o]+' захватила '+ZN[n]+'!')}}else S.own[n]=o}}
+          function up(dt){const s=st(),l=M.hypot(jx,jy);
+            if(l>.15){p.fx=jx/l;p.fy=jy/l;p.x=cl(p.x+p.fx*s.sp*M.min(1,l)*dt,WW);p.y=cl(p.y+p.fy*s.sp*M.min(1,l)*dt,WH)}
+            for(let i=0;i<4;i++)cd[i]-=dt;p.inv-=dt;p.at-=dt;mt-=dt;
+            p.mp=M.min(s.mm,p.mp+s.mr*dt);const z=zn(p.x,p.y);p.hp=M.min(s.mh,p.hp+(1+S.lv*.1)*(S.own[z]==1?4:1)*dt);
+            S.gold+=S.own.filter(o=>o==1).length*.5*dt;
+            if(att&&p.at<=0){const t=near(300);if(t){const d=M.hypot(t.x-p.x,t.y-p.y)||1;pr.push({x:p.x,y:p.y,vx:(t.x-p.x)/d*520,vy:(t.y-p.y)/d*520,l:.7,d:s.dmg,c:'#8ff'});p.at=.45}}
+            for(const q of pr){q.x+=q.vx*dt;q.y+=q.vy*dt;q.l-=dt;for(const e of en)if(!e.d&&q.l>0&&M.hypot(e.x-q.x,e.y-q.y)<e.r+8){hit(e,q.d);q.l=0}}
+            pr=pr.filter(q=>q.l>0);
+            for(const f of fx){f.t-=dt;if(f.t<=0&&f.k=='met')for(const e of en)if(M.hypot(e.x-f.x,e.y-f.y)<f.r+e.r)hit(e,f.d)}
+            fx=fx.filter(f=>f.t>0);
+            for(const e of en){if(e.d)continue;const dx=p.x-e.x,dy=p.y-e.y,d=M.hypot(dx,dy)||1;e.sl-=dt;
+              if(d<(e.b?500:400)){const v=(e.b?70:85)*(e.sl>0?.4:1);e.x+=dx/d*v*dt;e.y+=dy/d*v*dt}
+              if(d<e.r+14&&p.inv<=0)p.hp-=(e.b?30:6+S.lv)*dt;
+              if(d>1300&&!e.b)e.d=1}
+            en=en.filter(e=>!e.d);
+            spT-=dt;if(spT<=0){spT=1.2;if(en.length<24){const a=R()*6.28,r=450+R()*250,x=cl(p.x+M.cos(a)*r,WW),y=cl(p.y+M.sin(a)*r,WH);if(S.own[zn(x,y)]!=1)spn(x,y)}}
+            ruT-=dt;if(ruT<=0){ruT=15;if(ru.length<3)ru.push({x:R()*WW,y:R()*WH,k:R()*3|0})}
+            for(const r of ru)if(M.hypot(r.x-p.x,r.y-p.y)<35){r.d=1;if(r.k==0)p.hp=s.mh;else if(r.k==1)p.mp=s.mm;else S.gold+=30;toast(['Руна жизни','Руна маны','Руна золота +30'][r.k])}
+            ru=ru.filter(r=>!r.d);
+            wt-=dt;if(wt<=0){wt=7;war()}
+            if(!en.some(e=>e.b)){bt-=dt;if(bt<=0){bt=60;spn(1500,1000,1);toast('Рошан возродился в центре карты!')}}
+            if(p.hp<=0){S.gold=S.gold*.7|0;p.hp=s.mh;p.mp=s.mm;let i=S.own.indexOf(1);if(i<0)i=0;p.x=i%3*1000+500;p.y=(i/3|0)*1000+500;toast('Вы погибли: -30% золота')}}
+          function bar(x,y,w,v,m,c){X.fillStyle='#000a';X.fillRect(x,y,w,8);X.fillStyle=c;X.fillRect(x,y,w*cl(v/m,1),8)}
+          function dr(){const s=st();X.globalAlpha=1;X.fillStyle='#161616';X.fillRect(0,0,W,H);
+            X.save();X.translate(W/2-p.x,H/2-p.y);
+            for(let i=0;i<6;i++){const x=i%3*1000,y=(i/3|0)*1000;X.globalAlpha=.16;X.fillStyle=FC[S.own[i]];X.fillRect(x,y,1000,1000);X.globalAlpha=1;X.strokeStyle=FC[S.own[i]];X.lineWidth=4;X.strokeRect(x,y,1000,1000);X.fillStyle='#fff9';X.font='32px sans-serif';X.fillText(ZN[i]+' — '+FN[S.own[i]],x+24,y+50)}
+            for(const r of ru){X.fillStyle=['#e44','#48f','#fd0'][r.k];X.beginPath();X.arc(r.x,r.y,14,0,7);X.fill()}
+            for(const e of en){X.fillStyle=e.b?'#fc0':FC[S.own[e.z]];X.beginPath();X.arc(e.x,e.y,e.r,0,7);X.fill();bar(e.x-e.r,e.y-e.r-12,e.r*2,e.hp,e.mh,'#e33')}
+            for(const q of pr){X.fillStyle=q.c;X.beginPath();X.arc(q.x,q.y,7,0,7);X.fill()}
+            for(const f of fx){X.strokeStyle=f.k=='ring'?'#8cf':'#f60';X.lineWidth=5;X.beginPath();X.arc(f.x,f.y,f.r,0,7);X.stroke()}
+            X.fillStyle=p.inv>0?'#fff':'#6cf';X.beginPath();X.arc(p.x,p.y,16,0,7);X.fill();X.strokeStyle='#fff';X.lineWidth=3;X.beginPath();X.moveTo(p.x,p.y);X.lineTo(p.x+p.fx*26,p.y+p.fy*26);X.stroke();
+            X.restore();
+            bar(10,10,200,p.hp,s.mh,'#e33');bar(10,22,200,p.mp,s.mm,'#38f');
+            X.fillStyle='#fff';X.font='15px sans-serif';const z=zn(p.x,p.y);
+            X.fillText('Ур.'+S.lv+'  Золото: '+(S.gold|0)+'  Зоны: '+S.own.filter(o=>o==1).length+'/6',10,52);
+            X.fillText('Зона: '+ZN[z]+' ('+FN[S.own[z]]+')'+(S.own[z]!=1?' убей '+(6-kl[z])+' врагов':''),10,72);
+            if(mt>0){X.font='20px sans-serif';X.textAlign='center';X.fillText(msg,W/2,40);X.textAlign='left'}
+            if(jo){X.strokeStyle='#fff6';X.lineWidth=3;X.beginPath();X.arc(jo.x,jo.y,60,0,7);X.stroke();X.fillStyle='#fff5';X.beginPath();X.arc(jo.x+jx*60,jo.y+jy*60,24,0,7);X.fill()}
+            BT.forEach(([n,i],k)=>{if(i<4)BE[k].style.opacity=cd[i]>0?.35:p.mp<CO[i]?.6:1})}
+          const BT=[['ATK',4,'right:20px;bottom:20px;width:90px;height:90px'],['Q',0,'right:125px;bottom:20px;width:64px;height:64px'],['W',1,'right:135px;bottom:95px;width:64px;height:64px'],['E',2,'right:40px;bottom:125px;width:64px;height:64px'],['R',3,'right:130px;bottom:170px;width:64px;height:64px'],['Магазин',5,'right:10px;top:10px;padding:8px 12px;border-radius:10px;font-size:15px']];
+          const BE=BT.map(([n,i,s])=>{const b=document.createElement('div');b.className='b';b.style.cssText=s;b.textContent=n;document.body.appendChild(b);
+            b.addEventListener('touchstart',e=>{e.preventDefault();if(i<4)cast(i);else if(i==4)att=1;else shop()},{passive:false});
+            b.addEventListener('touchend',e=>{if(i==4)att=0});return b});
+          const IT=[['boots','Сапоги (+скорость)',30],['staff','Жезл (+урон)',50],['ring','Кольцо (+мана)',40],['arch','Архипосох: рецепт (нужны Жезл+Кольцо)',60]];
+          function shop(){sh.style.display='block';sh.innerHTML='<b>Магазин</b> — золото: '+(S.gold|0)+'<br>'+IT.map(([k,n,c])=>'<button onclick="buy(\''+k+'\','+c+')">'+(S.it[k]?'✓ ':'')+n+' — '+c+'</button>').join('<br>')+'<br><button onclick="sh.style.display=\'none\'">Закрыть</button>'}
+          function buy(k,c){if(S.it[k]||S.gold<c)return;if(k=='arch'){if(!S.it.staff||!S.it.ring){toast('Нужны Жезл и Кольцо');return}S.it.staff=0;S.it.ring=0}S.gold-=c;S.it[k]=1;shop()}
+          function tj(e){e.preventDefault();for(const t of e.changedTouches){if(e.type=='touchstart'&&!jo&&t.clientX<W/2)jo={id:t.identifier,x:t.clientX,y:t.clientY};
+            else if(jo&&t.identifier==jo.id){if(e.type=='touchend'||e.type=='touchcancel'){jo=null;jx=jy=0}else{jx=cl((t.clientX-jo.x)/60+1,2)-1;jy=cl((t.clientY-jo.y)/60+1,2)-1}}}}
+          ['touchstart','touchmove','touchend','touchcancel'].forEach(n=>C.addEventListener(n,tj,{passive:false}));
+          toast('Слева — джойстик. ATK, Q W E R — способности. Захватывай зоны!');
+          setInterval(()=>{localStorage.ae=JSON.stringify(S)},5000);
+          let lt=performance.now();
+          function lp(n){const dt=M.min(.05,(n-lt)/1000);lt=n;if(sh.style.display!='block')up(dt);dr();requestAnimationFrame(lp)}
+          requestAnimationFrame(lp);
+          </script></body></html>
+          EOF
+      - name: Build APK
+        run: gradle assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Aeternia-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
